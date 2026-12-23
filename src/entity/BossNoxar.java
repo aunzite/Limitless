@@ -1,24 +1,9 @@
-/////////////////////////////////////////////////////////////////////////////
-// Limitless
-// BossNoxar.java
-// Created: May 26, 2025
-// Authors: Aun, Ajmal
-// 
-// Description: Manages the Noxar boss character and combat. This class:
-// - Handles boss behavior and AI
-// - Manages boss combat mechanics
-// - Controls boss animations
-// - Processes boss state changes
-// - Coordinates with game systems
-/////////////////////////////////////////////////////////////////////////////
-
 package entity;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import javax.imageio.ImageIO;
 
 public class BossNoxar {
     public int x, y; // Position on the shrine platform
@@ -71,7 +56,7 @@ public class BossNoxar {
         // Load walk.png grid (4 rows x 9 cols, uniform gaps)
         walkSprites = new BufferedImage[walkRows][walkCols];
         try {
-            BufferedImage walkSheet = ImageIO.read(new File("res/enemy/boss/walk.png"));
+            BufferedImage walkSheet = main.Images.load("res/enemy/boss/walk.png");
             int sheetWidth = walkSheet.getWidth();
             int sheetHeight = walkSheet.getHeight();
             int gapTop = 15, gapBottom = 2, gapLeft = 17, gapRight = 13;
@@ -89,7 +74,7 @@ public class BossNoxar {
         // Load spellcast.png (4 rows x 8 cols, custom gaps)
         spellcastSprites = new BufferedImage[4][8];
         try {
-            BufferedImage castSheet = ImageIO.read(new File("res/enemy/boss/spellcast.png"));
+            BufferedImage castSheet = main.Images.load("res/enemy/boss/spellcast.png");
             int[][] castData = new int[][] {
                 // Row 1
                 {16,17,30,46},{16,26,28,46},{16,34,22,46},{16,0,56,46},{16,0,56,46},{16,0,56,46},{16,0,40,46},{16,6,36,46},
@@ -115,7 +100,7 @@ public class BossNoxar {
         } catch (IOException e) { spellcastSprites = null; }
         // Load hurt.png (assume 6 frames horizontally)
         try {
-            BufferedImage hurtSheet = ImageIO.read(new File("res/enemy/boss/hurt.png"));
+            BufferedImage hurtSheet = main.Images.load("res/enemy/boss/hurt.png");
             hurtSprites = new BufferedImage[6];
             int frameW = hurtSheet.getWidth() / 6;
             int frameH = hurtSheet.getHeight();

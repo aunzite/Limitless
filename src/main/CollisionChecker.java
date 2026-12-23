@@ -1,15 +1,13 @@
 /////////////////////////////////////////////////////////////////////////////
 // Limitless
 // CollisionChecker.java
-// Created: March 9, 2024
-// Authors: Aun, Ajmal
 // 
-// Description: Handles collision detection and response in the game. This class:
-// - Manages entity-to-tile collisions
-// - Handles entity-to-entity collisions
-// - Processes object interactions
-// - Controls collision response
-// - Manages hitbox calculations
+// Description: Handles collision detection in the game. This class:
+// - Manages tile-based collision detection (Ajmal)
+// - Calculates entity hitbox positions (Ajmal)
+// - Processes directional collision checks (Ajmal)
+// - Updates entity collision states (Ajmal)
+// - Handles world boundary collision (Ajmal)
 /////////////////////////////////////////////////////////////////////////////
 package main;
 

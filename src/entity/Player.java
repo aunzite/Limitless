@@ -1,15 +1,13 @@
 /////////////////////////////////////////////////////////////////////////////
 // Limitless
 // Player.java
-// Created: May 21, 2025
-// Authors: Aun, Ajmal
 // 
-// Description: Manages the player character and their interactions. This class:
-// - Handles player movement and controls
-// - Manages player stats and inventory
-// - Controls combat and interactions
-// - Processes player animations
-// - Coordinates with game systems
+// Description: Main player character class. This class:
+// - Handles player movement and controls (Aun)
+// - Manages sprite animations and rendering (Aun)
+// - Controls player position and camera centering (Aun)
+// - Processes keyboard input for movement (Aun)
+// - Implements sprinting mechanics (Aun)
 /////////////////////////////////////////////////////////////////////////////
 
 package entity;
@@ -18,7 +16,6 @@ import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.*;
-import javax.imageio.ImageIO;
 import main.GamePanel;
 import main.KeyHandler;
 
@@ -113,7 +110,7 @@ public final class Player extends Entity{
     //Extracts a single sprite from the sprite sheet
     private BufferedImage getSprite(String sheetPath, int row, int col, int spriteWidth, int spriteHeight, int offsetX, int offsetY) {
         try {
-            BufferedImage spriteSheet = ImageIO.read(new File(sheetPath));
+            BufferedImage spriteSheet = main.Images.load(sheetPath);
             if (spriteSheet == null) {
                 return null;
             }
@@ -138,7 +135,7 @@ public final class Player extends Entity{
     // Helper for idle sprites using exact pixel offsets
     private BufferedImage getIdleSprite(String sheetPath, int x, int y, int width, int height) {
         try {
-            BufferedImage spriteSheet = ImageIO.read(new File(sheetPath));
+            BufferedImage spriteSheet = main.Images.load(sheetPath);
             if (spriteSheet == null) return null;
             if (x + width > spriteSheet.getWidth() || y + height > spriteSheet.getHeight()) return null;
             return spriteSheet.getSubimage(x, y, width, height);
@@ -150,7 +147,7 @@ public final class Player extends Entity{
     // Helper for walk sprites using exact pixel offsets
     private BufferedImage getWalkSprite(String sheetPath, int x, int y) {
         try {
-            BufferedImage spriteSheet = ImageIO.read(new File(sheetPath));
+            BufferedImage spriteSheet = main.Images.load(sheetPath);
             if (spriteSheet == null) return null;
             if (x + 64 > spriteSheet.getWidth() || y + 64 > spriteSheet.getHeight()) return null;
             return spriteSheet.getSubimage(x, y, 64, 64);
@@ -162,7 +159,7 @@ public final class Player extends Entity{
     // Helper for run sprites using exact pixel offsets
     private BufferedImage getRunSprite(String sheetPath, int x, int y) {
         try {
-            BufferedImage spriteSheet = ImageIO.read(new File(sheetPath));
+            BufferedImage spriteSheet = main.Images.load(sheetPath);
             if (spriteSheet == null) return null;
             if (x + 64 > spriteSheet.getWidth() || y + 64 > spriteSheet.getHeight()) return null;
             return spriteSheet.getSubimage(x, y, 64, 64);
@@ -268,8 +265,7 @@ public final class Player extends Entity{
 
     private BufferedImage[][] loadSlashSheet(String path, int rows, int cols) {
         try {
-            File file = new File(path);
-            BufferedImage sheet = ImageIO.read(file);
+            BufferedImage sheet = main.Images.load(path);
             if (sheet == null) {
                 return null;
             }
@@ -312,7 +308,12 @@ public final class Player extends Entity{
         }
     }
 
+    private boolean swordTexturesLoaded = false; // Which sprite set is loaded right now
+
     public void setSwordTextures(boolean hasSword) {
+        // This gets called on every frame in the boss room, so skip it when nothing changed
+        if (hasSword == swordTexturesLoaded) return;
+        swordTexturesLoaded = hasSword;
         if (hasSword) {
             getPlayerImageFromDir("res/player/withSword/");
             // Ensure slash animations are loaded

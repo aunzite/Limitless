@@ -1,24 +1,9 @@
-/////////////////////////////////////////////////////////////////////////////
-// Limitless
-// BossProjectile.java
-// Created: June 3, 2025
-// Authors: Aun, Ajmal
-// 
-// Description: Manages boss projectile systems in the game. This class:
-// - Handles projectile behavior and movement
-// - Manages projectile effects
-// - Controls collision detection
-// - Processes projectile state
-// - Coordinates with game systems
-/////////////////////////////////////////////////////////////////////////////
-
 package entity;
 
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import javax.imageio.ImageIO;
 
 public class BossProjectile {
     public double x, y;
@@ -38,7 +23,7 @@ public class BossProjectile {
         this.vx = SPEED * dx / dist;
         this.vy = SPEED * dy / dist;
         try {
-            sprite = ImageIO.read(new File("res/enemy/boss/proj.png"));
+            sprite = main.Images.load("res/enemy/boss/proj.png");
         } catch (IOException e) { sprite = null; }
     }
 

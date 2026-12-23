@@ -1,17 +1,3 @@
-/////////////////////////////////////////////////////////////////////////////
-// Limitless
-// Inventory.java
-// Created: May 24, 2025
-// Authors: Aun, Ajmal
-// 
-// Description: Manages the player's inventory system. This class:
-// - Handles item storage and management
-// - Controls inventory UI and display
-// - Processes item interactions
-// - Manages inventory state
-// - Coordinates with game systems
-/////////////////////////////////////////////////////////////////////////////
-
 package entity;
 
 import java.awt.*;
@@ -274,7 +260,7 @@ public class Inventory {
                     gp.player.hp = Math.min(100, gp.player.hp + 20);
                     int newStamina = Math.min(1000, gp.player.stamina + 150); // Scale up to 0-1000
                     gp.player.stamina = newStamina;
-                    gp.hud.setStamina(newStamina); // Keep HUD and player in sync
+                    gp.hud.setStamina(newStamina / 10); // Keep HUD and player in sync
                     // Decrease quantity or remove item
                     if (item.getQuantity() > 1) {
                         item.setQuantity(item.getQuantity() - 1);
@@ -286,7 +272,7 @@ public class Inventory {
                     gp.player.hp = Math.min(100, gp.player.hp + 10);
                     int newStamina = Math.min(1000, gp.player.stamina + 100); // Scale up to 0-1000
                     gp.player.stamina = newStamina;
-                    gp.hud.setStamina(newStamina); // Keep HUD and player in sync
+                    gp.hud.setStamina(newStamina / 10); // Keep HUD and player in sync
                     // Decrease quantity or remove item
                     if (item.getQuantity() > 1) {
                         item.setQuantity(item.getQuantity() - 1);
@@ -434,6 +420,7 @@ public class Inventory {
             PointerInfo pi = MouseInfo.getPointerInfo();
             Point mp = pi.getLocation();
             SwingUtilities.convertPointFromScreen(mp, gp);
+            mp = gp.toGame(mp);
             int drawX = mp.x - dragOffsetX;
             int drawY = mp.y - dragOffsetY;
             g2.drawImage(draggedItem.getImage(), drawX + 4, drawY + 4, SLOT_WIDTH - 8, SLOT_HEIGHT - 8, null);

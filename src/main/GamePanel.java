@@ -20,7 +20,6 @@ import java.awt.event.MouseMotionListener;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import object.SuperObject;
@@ -247,31 +246,42 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
     }
 
     private void toggleFullscreen() {
-        GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
-        GraphicsDevice gd = ge.getDefaultScreenDevice();
-        
-        if (!isFullscreen) {
-            // Enter fullscreen
-            gd.setFullScreenWindow(frame);
-            isFullscreen = true;
-        } else {
-            // Exit fullscreen
-            gd.setFullScreenWindow(null);
-            isFullscreen = false;
-        }
-        
-        // Update screen dimensions
-        screenWidth = frame.getWidth();
-        screenHeight = frame.getHeight();
-        
-        // Update tile size based on screen dimensions
-        tileSize = screenWidth / 16; // Adjust this ratio as needed
-        
-        // Update player and NPC positions
-        player.worldX = screenWidth / 2;
-        player.worldY = screenHeight / 2;
-        npc.worldX = screenWidth / 2 - 100;
-        npc.worldY = screenHeight / 2;
+        GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+        isFullscreen = !isFullscreen;
+        gd.setFullScreenWindow(isFullscreen ? frame : null);
+        // The game always draws at 1536x864 and paintComponent scales it to the window,
+        // so nothing in the world has to move or resize here
+    }
+
+    // How much the 1536x864 game picture is stretched to fit the window
+    private double viewScale() {
+        if (getWidth() == 0 || getHeight() == 0) return 1;
+        return Math.min(getWidth() / (double) screenWidth, getHeight() / (double) screenHeight);
+    }
+
+    // Converts a point in the window to a point in the game picture
+    public Point toGame(Point p) {
+        double scale = viewScale();
+        double left = (getWidth() - screenWidth * scale) / 2;
+        double top = (getHeight() - screenHeight * scale) / 2;
+        return new Point((int) ((p.x - left) / scale), (int) ((p.y - top) / scale));
+    }
+
+    private MouseEvent toGame(MouseEvent e) {
+        Point p = toGame(e.getPoint());
+        return new MouseEvent(this, e.getID(), e.getWhen(), e.getModifiersEx(), p.x, p.y,
+            e.getClickCount(), e.isPopupTrigger(), e.getButton());
+    }
+
+    // Menus and inventory all receive mouse positions in game coordinates
+    @Override
+    protected void processMouseEvent(MouseEvent e) {
+        super.processMouseEvent(toGame(e));
+    }
+
+    @Override
+    protected void processMouseMotionEvent(MouseEvent e) {
+        super.processMouseMotionEvent(toGame(e));
     }
 
     public void setupGame() {
@@ -289,30 +299,32 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
     // Main game loop implementation
     // Handles timing, updates, and rendering at a fixed rate (60 FPS)
     public void run() {
-        double drawInterval = 1000000000/FPS;  // Time per frame in nanoseconds
-        double delta = 0;
-        long lastTime = System.nanoTime();
-        long currentTime;
-        long timer = 0;
-        int drawCount = 0;
+        long frameTime = 1000000000L / FPS;  // Time per frame in nanoseconds
+        long nextFrame = System.nanoTime();
 
         // Game loop
         while(gameThread != null) {
-            currentTime = System.nanoTime();
-            
-            // Accumulate time since last update
-            delta += (currentTime - lastTime) / drawInterval;
-            timer += (currentTime - lastTime);
-            lastTime = currentTime;
+            try {
+                // Update and draw on Swing's own thread, so the game state
+                // can't change halfway through drawing a frame
+                EventQueue.invokeAndWait(() -> {
+                    update();
+                    paintImmediately(0, 0, getWidth(), getHeight());
+                });
 
-            // Update and render when enough time has passed
-            if(delta >= 1) {
-                update();    // Update game state
-                repaint();   // Trigger paintComponent
-                delta--;     // Reset time accumulator
-                drawCount++;
+                // Sleep until the next frame is due instead of spinning in a loop
+                nextFrame += frameTime;
+                long wait = nextFrame - System.nanoTime();
+                if (wait > 0) {
+                    Thread.sleep(wait / 1000000, (int) (wait % 1000000));
+                } else {
+                    nextFrame = System.nanoTime();  // Running late: skip ahead, don't rush to catch up
+                }
+            } catch (InterruptedException e) {
+                return;
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                e.printStackTrace();
             }
-            
         }
     }
 
@@ -601,7 +613,20 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
     @Override
     public void paintComponent(Graphics g) {
         super.paintComponent(g);
-        Graphics2D g2 = (Graphics2D) g;
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(Color.BLACK);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+
+        // Scale the game picture to the window and centre it
+        double scale = viewScale();
+        g2.translate((getWidth() - screenWidth * scale) / 2, (getHeight() - screenHeight * scale) / 2);
+        g2.scale(scale, scale);
+        g2.clipRect(0, 0, screenWidth, screenHeight);
+        drawGame(g2);
+        g2.dispose();
+    }
+
+    private void drawGame(Graphics2D g2) {
 
         if (gameState == MENU_STATE) {
             menu.draw(g2);
@@ -755,10 +780,6 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
             return;
         } else {
             // Normal game rendering
-            // Update dynamic values
-            screenWidth = getWidth();
-            screenHeight = getHeight();
-
             // Calculate offset for camera
             int xOffset = player.worldX - player.screenX;
             int yOffset = player.worldY - player.screenY;
@@ -912,168 +933,6 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
         }
     }
     
-    // Helper method to draw the game state
-    private void drawGameState(Graphics2D g2, int xOffset, int yOffset) {
-        // Draw black bars (letterboxing/pillarboxing)
-        g2.setColor(Color.BLACK);
-        if (xOffset > 0) {
-            g2.fillRect(0, 0, xOffset, screenHeight); // Left bar
-            g2.fillRect(screenWidth - xOffset, 0, xOffset, screenHeight); // Right bar
-        }
-        if (yOffset > 0) {
-            g2.fillRect(0, 0, screenWidth, yOffset); // Top bar
-            g2.fillRect(0, screenHeight - yOffset, screenWidth, yOffset); // Bottom bar
-        }
-        // Translate graphics context to game area
-        g2.translate(xOffset, yOffset);
-        
-        // Draw tiles
-        tileM.draw(g2);
-        
-        // Draw objects and check for nearby items
-        String nearbyItemDesc = null;
-        boolean nearApple = false, nearSolthorn = false;
-        int solthornScreenX = -1, solthornScreenY = -1, solthornObjIndex = -1;
-        int solthornQuantity = 1; // For future-proofing, but Solthorn is unique
-        
-        for(int i = 0; i < obj.length; i++) {
-            if(obj[i] != null) {
-                obj[i].draw(g2, this);
-                // Check if player is near this item
-                int distance = (int) Math.sqrt(
-                    Math.pow(obj[i].worldX - player.worldX, 2) + 
-                    Math.pow(obj[i].worldY - player.worldY, 2)
-                );
-                if (distance < tileSize * 2) {
-                    if (obj[i] instanceof object.OBJ_Apple) {
-                        nearbyItemDesc = ((object.OBJ_Apple)obj[i]).getDescription();
-                        nearApple = true;
-                    } else if (obj[i] instanceof object.OBJ_Solthorn) {
-                        nearbyItemDesc = ((object.OBJ_Solthorn)obj[i]).getDescription();
-                        nearSolthorn = true;
-                        solthornScreenX = obj[i].worldX - player.worldX + player.screenX;
-                        solthornScreenY = obj[i].worldY - player.worldY + player.screenY;
-                        solthornObjIndex = i;
-                    }
-                }
-            }
-        }
-        
-        // Draw NPC
-        npc.draw(g2);
-        
-        // Draw environmental interactions
-        for (EnvironmentInteraction interaction : envInteractions) {
-            if (interaction != null) {
-                interaction.draw(g2);
-            }
-        }
-        
-        // Draw player
-        player.draw(g2);
-        
-        // Draw HUD
-        hud.draw(g2, player.weapon);
-        
-        // Draw save/load/delete instructions
-        drawSaveLoadInstructions(g2);
-        
-        // Draw dialogue if active
-        if(!dialogue.getLine().equals("")) {
-            dialogue.draw(g2);
-        }
-        
-        int appleScreenX = -1, appleScreenY = -1, appleObjIndex = -1, appleQuantity = 1;
-        if (nearApple) {
-            // Find the apple's screen position and index
-            for(int i = 0; i < obj.length; i++) {
-                if(obj[i] != null && obj[i] instanceof object.OBJ_Apple) {
-                    int distance = (int) Math.sqrt(
-                        Math.pow(obj[i].worldX - player.worldX, 2) + 
-                        Math.pow(obj[i].worldY - player.worldY, 2)
-                    );
-                    if (distance < tileSize * 2) {
-                        appleScreenX = obj[i].worldX - player.worldX + player.screenX;
-                        appleScreenY = obj[i].worldY - player.worldY + player.screenY;
-                        appleObjIndex = i;
-                        appleQuantity = ((object.OBJ_Apple)obj[i]).quantity;
-                        break;
-                    }
-                }
-            }
-        }
-        if (nearApple && appleScreenX != -1 && appleScreenY != -1) {
-            int w = 340;
-            int h = 160;
-            int size = tileSize / 2;
-            int x = appleScreenX + size + 32;
-            int y = appleScreenY - h + 10;
-            if (x + w > screenWidth) x = screenWidth - w - 10;
-            if (y < 10) y = 10;
-            if (y + h > screenHeight) y = screenHeight - h - 10;
-            String name = "Apple";
-            String[] lines = {"A fresh, juicy apple that restores your vitality.", "Effect: Restores 20 health and 15 stamina."};
-            entity.Inventory.drawDetailsPopupBox(g2, x, y, w, h, name, lines, appleQuantity);
-            float alpha = (float)(0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0));
-            g2.setFont(g2.getFont().deriveFont(Font.ITALIC, 16f));
-            g2.setColor(new Color(255,255,255,(int)(220*alpha)));
-            String pickupMsg = "Press e to pick up";
-            int msgWidth = g2.getFontMetrics().stringWidth(pickupMsg);
-            int msgX = x + (w - msgWidth) / 2;
-            int msgY = y + h - 18;
-            g2.drawString(pickupMsg, msgX, msgY);
-            if (keyH.ePressed && canPickup && appleObjIndex != -1) {
-                int qty = ((object.OBJ_Apple)obj[appleObjIndex]).quantity;
-                player.inventory.addItem(new entity.OBJ_Apple(qty));
-                obj[appleObjIndex] = null;
-                canPickup = false;
-            }
-            if (!keyH.ePressed) {
-                canPickup = true;
-            }
-        } else if (nearSolthorn && solthornScreenX != -1 && solthornScreenY != -1) {
-            int w = 340;
-            int h = 160;
-            int size = tileSize / 2;
-            int x = solthornScreenX + size + 32;
-            int y = solthornScreenY - h + 10;
-            if (x + w > screenWidth) x = screenWidth - w - 10;
-            if (y < 10) y = 10;
-            if (y + h > screenHeight) y = screenHeight - h - 10;
-            String name = "Solthorn";
-            String[] lines = {"A legendary blade passed down through",
-                "Elaria's bloodline, forged around a gem said",
-                "to hold unimaginable power."};
-            entity.Inventory.drawDetailsPopupBox(g2, x, y, w, h, name, lines, solthornQuantity);
-            float alpha = (float)(0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 400.0));
-            g2.setFont(g2.getFont().deriveFont(Font.ITALIC, 16f));
-            g2.setColor(new Color(255,255,255,(int)(220*alpha)));
-            String pickupMsg = "Press e to pick up";
-            int msgWidth = g2.getFontMetrics().stringWidth(pickupMsg);
-            int msgX = x + (w - msgWidth) / 2;
-            int msgY = y + h - 18;
-            g2.drawString(pickupMsg, msgX, msgY);
-            if (keyH.ePressed && canPickup && solthornObjIndex != -1) {
-                player.inventory.addItem(new entity.Item("Solthorn", "res/object/solthorn.png", 1));
-                obj[solthornObjIndex] = null;
-                canPickup = false;
-            }
-            if (!keyH.ePressed) {
-                canPickup = true;
-            }
-        }
-        
-        // Draw inventory overlay and inventory/items on top of everything
-        if (player.inventory.isOpen()) {
-            g2.setColor(new Color(0, 0, 0, 128));
-            g2.fillRect(-xOffset, -yOffset, screenWidth, screenHeight);
-            player.inventory.draw(g2);
-        }
-        
-        // At the end, reset translation if needed
-        g2.translate(-xOffset, -yOffset);
-    }
-
     // Draw save/load/delete instructions
     private void drawSaveLoadInstructions(Graphics2D g2) {
         boolean isMoving = keyH.upPressed || keyH.downPressed || keyH.leftPressed || keyH.rightPressed;
@@ -1089,9 +948,9 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
         if (saveLoadAlpha > 0) {
             try {
                 // Load the correct button images based on pressed state
-                BufferedImage f5Sprite = ImageIO.read(new File(keyH.savePressed ? "res/buttons/f5p.png" : "res/buttons/f5o.png"));
-                BufferedImage f6Sprite = ImageIO.read(new File(keyH.loadPressed ? "res/buttons/f6p.png" : "res/buttons/f6o.png"));
-                BufferedImage f7Sprite = ImageIO.read(new File(keyH.deletePressed ? "res/buttons/f7p.png" : "res/buttons/f7o.png"));
+                BufferedImage f5Sprite = main.Images.load(keyH.savePressed ? "res/buttons/f5p.png" : "res/buttons/f5o.png");
+                BufferedImage f6Sprite = main.Images.load(keyH.loadPressed ? "res/buttons/f6p.png" : "res/buttons/f6o.png");
+                BufferedImage f7Sprite = main.Images.load(keyH.deletePressed ? "res/buttons/f7p.png" : "res/buttons/f7o.png");
                 
                 // Set composite for fade effect
                 g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, saveLoadAlpha));
@@ -1126,7 +985,7 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
                 g2.drawString(f7Text, x - textWidth - 10, y + verticalSpacing * 2 + spriteSize/2 + 5);
 
                 // Draw I button hint
-                BufferedImage iSprite = ImageIO.read(new File(keyH.iPressed ? "res/buttons/ip.png" : "res/buttons/io.png"));
+                BufferedImage iSprite = main.Images.load(keyH.iPressed ? "res/buttons/ip.png" : "res/buttons/io.png");
                 int iNaturalWidth = iSprite.getWidth();
                 int iNaturalHeight = iSprite.getHeight();
                 int iDrawWidth = (int) ((double) spriteSize / iNaturalHeight * iNaturalWidth);
@@ -1137,7 +996,7 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
                 g2.drawString(iText, iDrawX - textWidth - 10, y + verticalSpacing * 3 + spriteSize/2 + 5);
 
                 // Draw E button hint
-                BufferedImage eSprite = ImageIO.read(new File(keyH.ePressed ? "res/buttons/ep.png" : "res/buttons/eo.png"));
+                BufferedImage eSprite = main.Images.load(keyH.ePressed ? "res/buttons/ep.png" : "res/buttons/eo.png");
                 int eNaturalWidth = eSprite.getWidth();
                 int eNaturalHeight = eSprite.getHeight();
                 int eDrawWidth = (int) ((double) spriteSize / eNaturalHeight * eNaturalWidth);
@@ -1148,7 +1007,7 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
                 g2.drawString(eText, eDrawX - textWidth - 10, y + verticalSpacing * 4 + spriteSize/2 + 5);
 
                 // Draw Space button hint
-                BufferedImage spaceSprite = ImageIO.read(new File(keyH.spacePressed ? "res/buttons/spacep.png" : "res/buttons/spaceo.png"));
+                BufferedImage spaceSprite = main.Images.load(keyH.spacePressed ? "res/buttons/spacep.png" : "res/buttons/spaceo.png");
                 int spaceNaturalWidth = spaceSprite.getWidth();
                 int spaceNaturalHeight = spaceSprite.getHeight();
                 int spaceDrawWidth = (int) ((double) spriteSize / spaceNaturalHeight * spaceNaturalWidth);
@@ -1159,7 +1018,7 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
                 g2.drawString(spaceText, spaceDrawX - textWidth - 10, y + verticalSpacing * 5 + spriteSize/2 + 5);
 
                 // Draw Shift button hint
-                BufferedImage shiftSprite = ImageIO.read(new File(keyH.shiftPressed ? "res/buttons/shiftp.png" : "res/buttons/shifto.png"));
+                BufferedImage shiftSprite = main.Images.load(keyH.shiftPressed ? "res/buttons/shiftp.png" : "res/buttons/shifto.png");
                 int shiftNaturalWidth = shiftSprite.getWidth();
                 int shiftNaturalHeight = shiftSprite.getHeight();
                 int shiftDrawWidth = (int) ((double) spriteSize / shiftNaturalHeight * shiftNaturalWidth);
@@ -1234,7 +1093,11 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
     public void mouseExited(MouseEvent e) {}
 
     @Override
-    public void mouseMoved(MouseEvent e) {}
+    public void mouseMoved(MouseEvent e) {
+        if (player.inventory.isOpen()) {
+            player.inventory.handleMouseMove(e.getX(), e.getY());
+        }
+    }
 
     private void resetPlayerState() {
         player.weapon = null;
@@ -1242,6 +1105,11 @@ public class GamePanel extends JPanel implements Runnable, MouseListener, MouseM
         player.inventory = new Inventory(this);
         player.hp = 100;
         player.stamina = 100;
+        hud.setStamina(100);
         player.setDefaultValues();
+        // Clear the last boss fight so a new game starts fresh
+        bossNoxar = null;
+        bossProjectiles.clear();
+        lastSpellcastFrame = -1;
     }
 }
